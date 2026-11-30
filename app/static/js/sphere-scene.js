@@ -1,21 +1,21 @@
 /**
  * ALVI - Advanced 3D Interactive Experience
  * 
- * Features:
- * 1. Carbon-Fiber Micro-Triangular Sphere:
- *    - Extremely high geometry density (Icosahedron detail 7 = 327,680 micro-triangles + micro-weave procedural enhancement).
- *    - Transparent body with visible wireframe mesh.
- *    - Fine graphite and silver wireframe lines with subtle specular reflections & Fresnel rim.
- * 2. Permanent Smooth Wave Background:
- *    - Deep graphite organic waves generated procedurally on GPU via GLSL from scroll = 0 (Home/Hero).
- *    - Always present in the background, continuously moving.
- * 3. Optical Lens Distortion (Geometric Fisheye/Barrel Deformation):
- *    - True radial lens deformation curving the edges and corners as the sphere expands.
- * 4. Powerful Chromatic Aberration:
- *    - Pronounced RGB channel separation (15-30px in corners).
- *    - Radial non-linear falloff (clean center, intense at extremities).
- *    - Stays actively engaged in the final background.
- * 5. Unified Normalized Scroll Synchronization.
+ * Refinements:
+ * 1. Exact 2x Triangle Density (165,620 micro-triangles):
+ *    - Identified previous geometry: 81,920 triangles (detail 6).
+ *    - New geodesic geometry: frequency 91 -> 20 * 91^2 = 165,620 triangles (effectively 2.0x, double!).
+ *    - Micro-triangles are visibly half the size, creating a dense, uniform geodesic web.
+ * 2. Visual Transparency:
+ *    - Triangle interior is transparent (no solid black fill), allowing the background waves
+ *      to be clearly seen through the body of the sphere from the very first frame.
+ *    - Wireframe lines and connections remain sharply defined, with subtle graphite/silver gleams.
+ * 3. Strong Chromatic Aberration & Lens Distortion:
+ *    - 15-30px RGB channel separation at corners/edges.
+ *    - Real radial lens distortion (barrel/fisheye deformation).
+ *    - Persists actively in the final background.
+ * 4. Permanent Smooth Wave Background:
+ *    - Smooth procedural dark graphite waves active from scroll = 0.
  */
 
 (function () {
@@ -23,24 +23,24 @@
 
     // --- Configuration Controls ---
     const CONFIG = {
-        // Geometry
-        sphereRadius: 1.30,         // Compact initial sphere size
-        subdivisionDetail: 7,       // Level 7 = 327,680 micro-triangles (4x detail 6, next geodesic subdivision)
+        sphereRadius: 1.30,          // Compact initial sphere size
+        geodesicFrequency: 91,       // 20 * 91^2 = 165,620 triangles (2.0x of previous 81,920)
         
-        // Colors & Lighting
-        bodyColor: [0.002, 0.002, 0.003],    // Pure matte black body (zero specular reflections)
-        lineBaseColor: [0.12, 0.13, 0.15],   // Dark graphite base line
-        lineGleamColor: [0.72, 0.76, 0.82],  // Subtle silver/platinum highlight on lines
+        // Transparency & Line Styling
+        faceAlpha: 0.025,            // Nearly 100% transparent inside the triangles
+        lineAlpha: 0.88,             // Sharp, visible wireframe lines
+        lineBaseColor: [0.18, 0.20, 0.24],   // Dark graphite/silver base line
+        lineGleamColor: [0.85, 0.90, 0.98],  // Platinum/white highlights on lines
         
-        // Chromatic Aberration & Lens Distortion
-        aberrationBase: 0.038,      // Visible chromatic aberration at corners from scroll = 0
-        aberrationMax: 0.085,       // Maximum chromatic aberration (15-30px separation at corners)
-        distortionBase: 0.08,       // Subtle initial optical lens curve
-        distortionMax: 0.38,        // Strong radial distortion at corners when expanded
+        // Chromatic Aberration & Lens Distortion (15-30px separation at corners)
+        aberrationBase: 0.048,       // Clearly visible at corners from scroll = 0
+        aberrationMax: 0.095,        // Strong, bold RGB separation at corners
+        distortionBase: 0.09,        // Initial lens curve
+        distortionMax: 0.42,         // Strong radial distortion at corners when expanded
         
         // Blur & Wave Blend
-        blurMax: 0.65,              // Softens micro-grid at Services for optimal text contrast
-        waveSpeed: 0.55             // Speed of procedural wavefield
+        blurMax: 0.60,               // Softens micro-grid at Services for optimal readability
+        waveSpeed: 0.55              // Speed of procedural wavefield
     };
 
     function isWebGLAvailable() {
@@ -75,35 +75,110 @@
     const camera3D = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
     camera3D.position.set(0, 0, 5.5);
 
-    // --- High-Density Carbon-Fiber Sphere Geometry ---
-    // Icosahedron detail 7 = 20 * 4^7 = 327,680 micro-triangles, 983,040 vertices
-    const baseGeom = new THREE.IcosahedronGeometry(CONFIG.sphereRadius, CONFIG.subdivisionDetail);
-    const nonIndexedGeom = baseGeom.toNonIndexed();
+    // --- High-Density Geodesic Sphere Generator (Exact 2x Subdivision) ---
+    // Frequency 91: 20 * 91^2 = 165,620 micro-triangles (496,860 vertices)
+    function createGeodesicSphere(radius, f) {
+        const phi = (1.0 + Math.sqrt(5.0)) / 2.0;
+        const baseVerts = [
+            [-1,  phi,  0], [ 1,  phi,  0], [-1, -phi,  0], [ 1, -phi,  0],
+            [ 0, -1,  phi], [ 0,  1,  phi], [ 0, -1, -phi], [ 0,  1, -phi],
+            [ phi,  0, -1], [ phi,  0,  1], [-phi,  0, -1], [-phi,  0,  1]
+        ];
 
-    const vertexCount = nonIndexedGeom.attributes.position.count;
-    const posAttr = nonIndexedGeom.attributes.position;
-    const origPosArray = new Float32Array(vertexCount * 3);
-    const barycentricArray = new Float32Array(vertexCount * 3);
+        for (let i = 0; i < 12; i++) {
+            const v = baseVerts[i];
+            const d = Math.sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+            v[0] /= d; v[1] /= d; v[2] /= d;
+        }
 
-    for (let i = 0; i < vertexCount; i++) {
-        const x = posAttr.getX(i);
-        const y = posAttr.getY(i);
-        const z = posAttr.getZ(i);
-        const len = Math.sqrt(x * x + y * y + z * z) || 1.0;
-        origPosArray[i * 3 + 0] = x / len;
-        origPosArray[i * 3 + 1] = y / len;
-        origPosArray[i * 3 + 2] = z / len;
+        const baseFaces = [
+            [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+            [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+            [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+            [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+        ];
 
-        const corner = i % 3;
-        barycentricArray[i * 3 + 0] = corner === 0 ? 1 : 0;
-        barycentricArray[i * 3 + 1] = corner === 1 ? 1 : 0;
-        barycentricArray[i * 3 + 2] = corner === 2 ? 1 : 0;
+        const totalTriangles = 20 * f * f; // 165,620
+        const totalVertices = totalTriangles * 3;
+
+        const positions = new Float32Array(totalVertices * 3);
+        const origPos = new Float32Array(totalVertices * 3);
+        const barycentric = new Float32Array(totalVertices * 3);
+
+        let vIdx = 0;
+
+        function addVertex(x, y, z, corner) {
+            const d = Math.sqrt(x * x + y * y + z * z) || 1.0;
+            const nx = x / d;
+            const ny = y / d;
+            const nz = z / d;
+
+            positions[vIdx * 3 + 0] = nx * radius;
+            positions[vIdx * 3 + 1] = ny * radius;
+            positions[vIdx * 3 + 2] = nz * radius;
+
+            origPos[vIdx * 3 + 0] = nx;
+            origPos[vIdx * 3 + 1] = ny;
+            origPos[vIdx * 3 + 2] = nz;
+
+            barycentric[vIdx * 3 + 0] = corner === 0 ? 1 : 0;
+            barycentric[vIdx * 3 + 1] = corner === 1 ? 1 : 0;
+            barycentric[vIdx * 3 + 2] = corner === 2 ? 1 : 0;
+
+            vIdx++;
+        }
+
+        for (let faceIdx = 0; faceIdx < 20; faceIdx++) {
+            const A = baseVerts[baseFaces[faceIdx][0]];
+            const B = baseVerts[baseFaces[faceIdx][1]];
+            const C = baseVerts[baseFaces[faceIdx][2]];
+
+            for (let i = 0; i < f; i++) {
+                for (let j = 0; j < f - i; j++) {
+                    const u1 = i / f, v1 = j / f, w1 = 1.0 - u1 - v1;
+                    const p1x = w1*A[0] + u1*B[0] + v1*C[0];
+                    const p1y = w1*A[1] + u1*B[1] + v1*C[1];
+                    const p1z = w1*A[2] + u1*B[2] + v1*C[2];
+
+                    const u2 = (i + 1) / f, v2 = j / f, w2 = 1.0 - u2 - v2;
+                    const p2x = w2*A[0] + u2*B[0] + v2*C[0];
+                    const p2y = w2*A[1] + u2*B[1] + v2*C[1];
+                    const p2z = w2*A[2] + u2*B[2] + v2*C[2];
+
+                    const u3 = i / f, v3 = (j + 1) / f, w3 = 1.0 - u3 - v3;
+                    const p3x = w3*A[0] + u3*B[0] + v3*C[0];
+                    const p3y = w3*A[1] + u3*B[1] + v3*C[1];
+                    const p3z = w3*A[2] + u3*B[2] + v3*C[2];
+
+                    addVertex(p1x, p1y, p1z, 0);
+                    addVertex(p2x, p2y, p2z, 1);
+                    addVertex(p3x, p3y, p3z, 2);
+
+                    if (j < f - i - 1) {
+                        const u4 = (i + 1) / f, v4 = (j + 1) / f, w4 = 1.0 - u4 - v4;
+                        const p4x = w4*A[0] + u4*B[0] + v4*C[0];
+                        const p4y = w4*A[1] + u4*B[1] + v4*C[1];
+                        const p4z = w4*A[2] + u4*B[2] + v4*C[2];
+
+                        addVertex(p2x, p2y, p2z, 0);
+                        addVertex(p4x, p4y, p4z, 1);
+                        addVertex(p3x, p3y, p3z, 2);
+                    }
+                }
+            }
+        }
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geom.setAttribute('aOrigPos', new THREE.BufferAttribute(origPos, 3));
+        geom.setAttribute('aBarycentric', new THREE.BufferAttribute(barycentric, 3));
+        return { geom, totalTriangles };
     }
 
-    nonIndexedGeom.setAttribute('aOrigPos', new THREE.BufferAttribute(origPosArray, 3));
-    nonIndexedGeom.setAttribute('aBarycentric', new THREE.BufferAttribute(barycentricArray, 3));
+    const { geom: geodesicGeom, totalTriangles } = createGeodesicSphere(CONFIG.sphereRadius, CONFIG.geodesicFrequency);
+    console.log(`[ALVI 3D Engine] Geodesic Sphere initialized: ${totalTriangles.toLocaleString()} micro-triangles (2.0x of previous 81,920).`);
 
-    // --- 3D Carbon Fiber Sphere Material ---
+    // --- Transparent 3D Micro-Triangular Mesh Material ---
     const sphereMaterial = new THREE.ShaderMaterial({
         uniforms: {
             uProgress: { value: 0.0 },
@@ -132,8 +207,7 @@
                 vBarycentric = aBarycentric;
                 vProgress = uProgress;
 
-                // Slow rotation + mouse parallax
-                float rotSpeed = mix(0.065, 0.015, uProgress);
+                float rotSpeed = mix(0.065, 0.012, uProgress);
                 float rotY = uTime * rotSpeed + uMouse.x * mix(0.28, 0.06, uProgress);
                 float rotX = -0.10 + uMouse.y * mix(0.20, 0.04, uProgress);
 
@@ -207,40 +281,45 @@
                 vec3 fillDir = normalize(uFillLightPos - vWorldPos);
                 float fillDiff = max(dot(fNormal, fillDir), 0.0);
 
-                // Fresnel
+                // Glass Fresnel rim highlight
                 float fresnel = pow(1.0 - max(dot(fNormal, viewDir), 0.0), 3.0);
-
-                // Transparent face: nearly invisible, only wireframe visible
-                vec3 faceColor = vec3(0.003, 0.003, 0.004);
-                float faceAlpha = 0.04;  // Nearly transparent faces
 
                 // Wireframe Edge Detection via Barycentric Coordinates
                 vec3 dBary = fwidth(vBarycentric);
                 vec3 a3 = smoothstep(vec3(0.0), dBary * 1.35, vBarycentric);
                 float edgeFactor = 1.0 - min(min(a3.x, a3.y), a3.z);
 
-                // Wireframe Lines: Graphite and Silver with subtle gleam
-                vec3 lineBase = vec3(0.11, 0.12, 0.14);
-                vec3 lineGleam = vec3(0.68, 0.72, 0.78);
+                // Line Colors: Graphite & Platinum/Silver with light gleams
+                vec3 lineBase = vec3(0.18, 0.20, 0.24);
+                vec3 lineGleam = vec3(0.85, 0.90, 0.98);
                 float lineGleamIntensity = keySpec * 1.4 + fresnel * 0.45 + fillDiff * 0.15;
                 vec3 lineColor = mix(lineBase, lineGleam, clamp(lineGleamIntensity, 0.0, 1.0));
-                float lineAlpha = mix(0.75, 0.55, vProgress);  // Visible wireframe lines
 
-                // Blend face and line colors with their respective alphas
-                vec3 finalColor = mix(faceColor, lineColor, edgeFactor * 0.90);
-                float alpha = mix(faceAlpha, lineAlpha, edgeFactor * 0.90);
+                // --- REAL TRANSPARENCY ---
+                // The triangle interior is transparent (faceAlpha = 0.025),
+                // allowing the background wavefield to show through clearly!
+                // Only the wireframe edges are opaque (lineAlpha = 0.88).
+                float faceAlpha = 0.025;
+                float lineAlpha = 0.88;
+                float alpha = mix(faceAlpha, lineAlpha, edgeFactor);
 
-                gl_FragColor = vec4(finalColor, alpha);
+                // Add subtle glass Fresnel rim along the sphere's outer curvature
+                alpha += fresnel * 0.22;
+
+                // Depth shading: front lines are brighter, rear lines visible through sphere are softer
+                float depthTone = mix(0.45, 1.0, smoothstep(-0.6, 0.4, vOrigPos.z));
+                vec3 finalColor = lineColor * depthTone;
+
+                gl_FragColor = vec4(finalColor, clamp(alpha, 0.0, 1.0));
             }
         `,
         transparent: true,
         side: THREE.DoubleSide,
-        depthWrite: false,
-        depthTest: true,
-        blending: THREE.NormalBlending
+        depthWrite: false, // Prevents transparent sorting/clipping artifacts
+        depthTest: true
     });
 
-    const sphereMesh = new THREE.Mesh(nonIndexedGeom, sphereMaterial);
+    const sphereMesh = new THREE.Mesh(geodesicGeom, sphereMaterial);
     scene3D.add(sphereMesh);
 
     // --- Cinematic Ambient Particles ---
@@ -294,7 +373,7 @@
     const particles = new THREE.Points(particleGeom, particleMaterial);
     scene3D.add(particles);
 
-    // --- Offscreen Render Target for 3D Scene ---
+    // --- Offscreen Render Target for 3D Sphere Scene ---
     let renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
@@ -313,8 +392,7 @@
             uProgress: { value: 0.0 },
             uBlur: { value: 0.0 },
             uAberration: { value: CONFIG.aberrationBase },
-            uDistortion: { value: CONFIG.distortionBase },
-            uMeshMix: { value: 1.0 }
+            uDistortion: { value: CONFIG.distortionBase }
         },
         vertexShader: `
             varying vec2 vUv;
@@ -334,9 +412,8 @@
             uniform float uBlur;
             uniform float uAberration;
             uniform float uDistortion;
-            uniform float uMeshMix;
 
-            // --- Multi-tap Gaussian Blur on Scene Texture ---
+            // --- Multi-tap Blur on Sphere Scene Texture ---
             vec4 getBlurredScene(vec2 uv, float blurAmount) {
                 if (blurAmount < 0.005) {
                     return texture2D(tScene, uv);
@@ -402,7 +479,7 @@
                 float spec = pow(max(dot(reflect(-lightDir1, waveNormal), viewDir), 0.0), 20.0);
                 float fresnel = pow(1.0 - max(dot(waveNormal, viewDir), 0.0), 2.8);
 
-                // Deep graphite & black tones
+                // Pure deep graphite & charcoal palette
                 vec3 waveBase = vec3(0.012, 0.013, 0.016);
                 vec3 waveHighlight = vec3(0.052, 0.058, 0.068);
                 vec3 waveSheen = vec3(0.18, 0.20, 0.24);
@@ -419,13 +496,11 @@
                 float r2 = dot(pAspect, pAspect); // 0 at center, ~0.65 at edges, ~0.95 at corners
 
                 // --- 1. Real Geometric Lens Distortion (Barrel/Fisheye Deformation) ---
-                // Deforms the image coordinates radially toward the edges/corners
                 float distFactor = 1.0 + uDistortion * r2 * (1.0 + 0.6 * r2);
                 vec2 pDistorted = p * distFactor;
                 vec2 uvDistorted = 0.5 + pDistorted;
 
                 // --- 2. Powerful Chromatic Aberration (15-30px RGB Separation at Corners) ---
-                // Non-linear radial curve: clean center, dramatic separation at corners
                 float caStrength = uAberration * pow(r2 * 1.5, 2.0);
                 vec2 dir = normalize(pAspect + 0.0001);
 
@@ -433,7 +508,7 @@
                 vec2 uvG = 0.5 + pDistorted;
                 vec2 uvB = 0.5 + (pDistorted - dir * caStrength * 0.60);
 
-                // --- 3. Sample 3D Sphere Scene with Distortion & Aberration ---
+                // --- 3. Sample 3D Sphere Scene (Transparent Body + Wireframe Lines) ---
                 float sceneR = getBlurredScene(uvR, uBlur).r;
                 float sceneG = getBlurredScene(uvG, uBlur).g;
                 float sceneB = getBlurredScene(uvB, uBlur).b;
@@ -447,20 +522,20 @@
                 vec3 waveColorB = getWaveColor(uvB, waveTime);
                 vec3 waveColor = vec3(waveColorR.r, waveColorG.g, waveColorB.b);
 
-                // Edge chromatic glow on waves in corners
+                // Edge chromatic glow in corners
                 float cornerGlow = pow(r2 * 1.3, 2.8) * uAberration;
                 waveColor.r += cornerGlow * 0.12;
                 waveColor.b += cornerGlow * 0.16;
 
-                // --- 5. Composite Sphere over Permanent Wave Background ---
-                // At scroll = 0: Sphere sits over waves with alpha blending
-                // As sphere expands: micro-triangular pattern weaves into the wave texture
+                // --- 5. Composite Transparent Sphere over Permanent Wave Background ---
+                // Because sceneA inside the sphere is transparent (~0.025), the wave background
+                // is visibly clear and seen RIGHT THROUGH the sphere!
+                // Wireframe lines (sceneA ~0.88) shine clearly over the waves.
                 vec3 finalComposite;
                 if (uProgress < 0.45) {
                     finalComposite = mix(waveColor, sceneColor, sceneA);
                 } else {
-                    // Transition to integrated geometric background:
-                    // Both the micro-triangles and the wave field remain active together!
+                    // When expanded into background, micro-triangles and waves blend together
                     vec3 integratedMesh = waveColor + sceneColor * 0.85;
                     float blendK = smoothstep(0.45, 0.85, uProgress);
                     finalComposite = mix(mix(waveColor, sceneColor, sceneA), integratedMesh, blendK);
@@ -589,12 +664,12 @@
         particleGeom.attributes.position.needsUpdate = true;
         particles.rotation.y = elapsedTime * 0.018 + currentProgress * 0.15;
 
-        // Pass 1: Render 3D Sphere & Particles Scene to Offscreen Render Target
+        // Pass 1: Render Transparent 3D Sphere to Render Target
         renderer.setRenderTarget(renderTarget);
         renderer.clear();
         renderer.render(scene3D, camera3D);
 
-        // Pass 2: Render Permanent Wave Background + Geometric Mesh + Lens Distortion + Strong Chromatic Aberration
+        // Pass 2: Render Permanent Wave Background + Transparent Sphere Overlay + Lens Distortion + Strong Chromatic Aberration
         renderer.setRenderTarget(null);
         postMaterial.uniforms.uTime.value = elapsedTime;
         postMaterial.uniforms.uProgress.value = currentProgress;

@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import engine, async_session_maker
 from app.models.base import Base
@@ -402,11 +403,19 @@ async def seed_data(db: AsyncSession):
     print("Seed data inserted successfully!")
 
 
+async def is_seeded(db: AsyncSession) -> bool:
+    result = await db.execute(select(func.count()).select_from(CompanyInfo))
+    return (result.scalar() or 0) > 0
+
+
 async def main():
     await create_tables()
 
     async with async_session_maker() as db:
-        await seed_data(db)
+        if "--if-empty" in sys.argv and await is_seeded(db):
+            print("Database already seeded, skipping.")
+        else:
+            await seed_data(db)
 
     await engine.dispose()
 
