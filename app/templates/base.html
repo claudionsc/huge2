@@ -37,7 +37,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     {% else %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/output.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/output.css') }}?v={{ asset_version() }}">
     {% endif %}
 
     <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -119,8 +119,8 @@
     </script>
 
     <!-- Three.js & 3D Interactive Sphere Engine -->
-    <script src="{{ url_for('static', path='/js/three.min.js') }}"></script>
-    <script src="{{ url_for('static', path='/js/sphere-scene.js') }}"></script>
+    <script src="{{ url_for('static', path='/js/three.min.js') }}?v={{ asset_version() }}"></script>
+    <script src="{{ url_for('static', path='/js/sphere-scene.js') }}?v={{ asset_version() }}"></script>
 
     {% block scripts %}{% endblock %}
 </body>

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -16,6 +18,20 @@ router.include_router(contact_router)
 
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["t"] = t
+
+STATIC_DIR = Path("app/static")
+
+
+def asset_version() -> str:
+    """Versao dos assets baseada no mtime mais recente, para furar o cache do navegador."""
+    try:
+        newest = max(p.stat().st_mtime for p in STATIC_DIR.rglob("*") if p.is_file())
+    except ValueError:
+        return "0"
+    return str(int(newest))
+
+
+templates.env.globals["asset_version"] = asset_version
 
 
 def get_templates() -> Jinja2Templates:
