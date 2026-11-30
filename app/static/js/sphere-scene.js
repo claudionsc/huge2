@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ALVI - Advanced 3D Interactive Experience
  * 
  * Refinements:
@@ -18,8 +18,13 @@
  *    - Smooth procedural dark graphite waves active from scroll = 0.
  */
 
+console.log('[ALVI 3D] sphere-scene.js loaded, starting...');
+
 (function () {
     'use strict';
+
+    // Module-level timeout for initialization safety
+    let initTimeout = null;
 
     // --- Configuration Controls ---
     const CONFIG = {
@@ -27,8 +32,8 @@
         geodesicFrequency: 16,       // 20 * 16^2 = 5,120 triangles
         
         // Transparency & Line Styling
-        faceAlpha: 0.02,             // Nearly 100% transparent inside the triangles
-        lineAlpha: 0.85,             // Sharp, visible wireframe lines
+        faceAlpha: 0.05,             // More visible interior
+        lineAlpha: 0.95,             // Much brighter wireframe lines
         lineBaseColor: [0.12, 0.14, 0.18],   // Dark graphite/silver base line
         lineGleamColor: [0.95, 0.95, 1.0],   // Bright platinum/white highlights
         
@@ -66,27 +71,103 @@
         }
     }
 
-    if (!isWebGLAvailable() || typeof THREE === 'undefined') {
-        console.warn('WebGL or Three.js unavailable - 3D experience skipped.');
+    const fallbackEl = document.getElementById('webgl-fallback');
+    const canvas = document.getElementById('webgl-sphere');
+
+    if (!canvas) {
+        console.error('[ALVI 3D] Canvas #webgl-sphere not found');
+        if (fallbackEl) fallbackEl.style.visibility = 'visible';
         return;
     }
 
-    const canvas = document.getElementById('webgl-sphere');
-    if (!canvas) return;
+    // Force canvas to have explicit size immediately (from HTML attributes)
+    if (!canvas.width) canvas.width = 1920;
+    if (!canvas.height) canvas.height = 1080;
+    canvas.style.width = '100vw';
+    canvas.style.height = '100vh';
 
-    // --- Renderer Setup ---
-    const renderer = new THREE.WebGLRenderer({
-        canvas: canvas,
-        alpha: true,
-        antialias: true,
-        powerPreference: 'high-performance',
-        preserveDrawingBuffer: false
-    });
+    // Wait for canvas to have valid layout dimensions
+    // Use width/height attributes since visibility:hidden preserves layout
+    function waitForCanvasSize() {
+        return new Promise(resolve => {
+            const check = () => {
+                console.log('[ALVI 3D] waitForCanvasSize check:', { width: canvas.width, height: canvas.height, clientWidth: canvas.clientWidth, clientHeight: canvas.clientHeight });
+                if (canvas.width > 0 && canvas.height > 0) {
+                    console.log('[ALVI 3D] Canvas size OK, resolving');
+                    resolve();
+                } else {
+                    requestAnimationFrame(check);
+                }
+            };
+            check();
+        });
+    }
+
+    async function init() {
+        console.log('[ALVI 3D] init() started, waiting for canvas size...');
+        await waitForCanvasSize();
+        console.log('[ALVI 3D] Canvas ready:', canvas.width, 'x', canvas.height);
+        
+        // Debug: check WebGL and Three.js availability
+        const webglAvail = isWebGLAvailable();
+        const threeAvail = typeof THREE !== 'undefined';
+        console.log('[ALVI 3D] WebGL available:', webglAvail, 'Three.js available:', threeAvail);
+        
+        if (!webglAvail || !threeAvail) {
+            const msg = !webglAvail 
+                ? 'WebGL unavailable (likely no GPU in container/cloud environment)' 
+                : 'Three.js failed to load';
+            console.warn('[ALVI 3D] ' + msg + ' - showing fallback background');
+            return;
+        }
+        
+        console.log('[ALVI 3D] Adding webgl-ready class to body');
+        // WebGL available - add class to switch CSS visibility
+        document.body.classList.add('webgl-ready');
+        console.log('[ALVI 3D] WebGL context created successfully');
+        
+        // Safety timeout: if initialization hangs (e.g., shader compile), show fallback after 5s
+        initTimeout = setTimeout(() => {
+            console.warn('[ALVI 3D] Initialization timeout - showing fallback');
+            document.body.classList.remove('webgl-ready');
+        }, 5000);
+
+        initSphere();
+    }
+
+    function initSphere() {
+        // --- Renderer Setup ---
+        let renderer;
+    try {
+        renderer = new THREE.WebGLRenderer({
+            canvas: canvas,
+            alpha: true,
+            antialias: true,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: false
+        });
+    } catch (e) {
+        console.error('[ALVI 3D] Renderer creation failed:', e);
+        document.body.classList.remove('webgl-ready');
+        return;
+    }
     
     // Calculate proper pixel ratio (cap at 2 for performance, but use full for quality)
     const pixelRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(pixelRatio);
+    
+    // Test render to catch context loss early
+    try {
+        renderer.clear();
+    } catch (e) {
+        console.error('[ALVI 3D] Initial render test failed:', e);
+        document.body.classList.remove('webgl-ready');
+        return;
+    }
+
+    // Initialization successful - clear safety timeout
+    clearTimeout(initTimeout);
 
     // --- 3D Scene & Perspective Camera ---
     const scene3D = new THREE.Scene();
@@ -428,11 +509,11 @@
                 vec3 lineColor = mix(metallicGleam, iridescentColor, 0.6 * uIridescence);
 
                 // Transparency - WIREFRAME BECOMES BACKGROUND PATTERN at full expansion
-                // At progress=0: subtle wireframe (faceAlpha=0.02, lineAlpha=0.82)
-                // At progress=1: dominant wireframe pattern (faceAlpha~0.0, lineAlpha~0.95)
+                // At progress=0: visible wireframe (faceAlpha=0.05, lineAlpha=0.95)
+                // At progress=1: dominant wireframe pattern (faceAlpha~0.005, lineAlpha~0.98)
                 float progressFactor = smoothstep(0.3, 1.0, vProgress);
-                float faceAlpha = mix(0.02, 0.002, progressFactor);   // Nearly invisible faces
-                float lineAlpha = mix(0.82, 0.95, progressFactor);    // Strong wireframe lines
+                float faceAlpha = mix(0.05, 0.005, progressFactor);   // Visible interior initially
+                float lineAlpha = mix(0.95, 0.98, progressFactor);    // Bright wireframe lines
                 float alpha = mix(faceAlpha, lineAlpha, edgeFactor);
 
                 // Fresnel rim on sphere silhouette - stronger when expanded
@@ -943,4 +1024,9 @@
     }
 
     animate();
+    } // End initSphere()
+
+    init();
 })();
+
+
